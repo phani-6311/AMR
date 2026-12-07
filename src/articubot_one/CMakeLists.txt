@@ -37,4 +37,10 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
+# Install Python scripts as executables (ros2 run articubot_one arrow_teleop.py)
+install(
+  PROGRAMS scripts/arrow_teleop.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()

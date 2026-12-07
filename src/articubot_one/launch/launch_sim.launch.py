@@ -7,7 +7,7 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-
+from launch.conditions import IfCondition
 
 from launch_ros.actions import Node
 
@@ -19,13 +19,23 @@ def generate_launch_description():
     # Include the robot_state_publisher launch file, provided by our own package. Force sim time to be enabled
     # !!! MAKE SURE YOU SET THE PACKAGE NAME CORRECTLY !!!
 
+        # Choose how the simulated robot is driven:
+    #   true (default): gz_ros2_control + diff_drive_controller (ros2_control.xacro)
+    #   false:          Gazebo DiffDrive system (gazebo_control.xacro)
+    use_ros2_control = LaunchConfiguration('use_ros2_control')
+
+    use_ros2_control_arg = DeclareLaunchArgument(
+        'use_ros2_control',
+        default_value='true',
+        description='true: gz_ros2_control + diff_drive_controller, false: Gazebo DiffDrive system'
+    )
+
     package_name='articubot_one' #<--- CHANGE ME
 
     rsp = IncludeLaunchDescription(
                 PythonLaunchDescriptionSource([os.path.join(
                     get_package_share_directory(package_name),'launch','rsp.launch.py'
-                )]), launch_arguments={'use_sim_time': 'true', 'use_ros2_control': 'false'}.items()
-    )
+                )]), launch_arguments={'use_sim_time': 'true', 'use_ros2_control': use_ros2_control}.items()    )
 
     joystick = IncludeLaunchDescription(
                 PythonLaunchDescriptionSource([os.path.join(
@@ -67,7 +77,7 @@ def generate_launch_description():
     # Run the spawner node from the ros_gz_sim package. The entity name doesn't really matter if you only have a single robot.
     spawn_entity = Node(package='ros_gz_sim', executable='create',
                         arguments=['-topic', 'robot_description',
-                                   'name', 'my_bot',
+                                   '-name', 'my_bot',
                                    '-z', '0.1'],
                         output='screen')
 
@@ -76,12 +86,15 @@ def generate_launch_description():
         package="controller_manager",
         executable="spawner",
         arguments=["diff_cont"],
+        condition=IfCondition(use_ros2_control),
     )
 
     joint_broad_spawner = Node(
         package="controller_manager",
         executable="spawner",
         arguments=["joint_broad"],
+        condition=IfCondition(use_ros2_control),
+
     )
 
     bridge_params = os.path.join(get_package_share_directory(package_name),'config','gz_bridge.yaml')
@@ -103,13 +116,13 @@ def generate_launch_description():
         ]
     )
     
-    cmd_vel_bridge = Node(
-    package='ros_gz_bridge',
-    executable='parameter_bridge',
-    arguments=[
-        "/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist"],
-    output='screen'
-    )
+    # cmd_vel_bridge = Node(
+    # package='ros_gz_bridge',
+    # executable='parameter_bridge',
+    # arguments=[
+    #     "/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist"],
+    # output='screen'
+    # )
 
     # ros_gz_image_bridge = Node(
     #     package="ros_gz_bridge",
@@ -141,6 +154,7 @@ def generate_launch_description():
 
     # Launch them all!
     return LaunchDescription([
+        use_ros2_control_arg,
         rsp,
         joystick,
         twist_mux,
@@ -150,6 +164,6 @@ def generate_launch_description():
         diff_drive_spawner,
         joint_broad_spawner,
         ros_gz_bridge,
-        ros_gz_image_bridge,
-        cmd_vel_bridge
+        ros_gz_image_bridge
+        # cmd_vel_bridge
     ])
