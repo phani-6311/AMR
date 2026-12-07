@@ -1,23 +1,24 @@
-# AMR: Differential-Drive Mobile Robot in ROS 2 and Gazebo Sim
+# AMR: Autonomous Mobile Robot with SLAM and Nav2 in ROS 2 and Gazebo Sim
 
-A differential-drive autonomous mobile robot simulated in **Gazebo Sim (formerly Ignition)** with ROS 2. I migrated it from Gazebo Classic using `ros_gz` and added switchable control modes: `gz_ros2_control` with `diff_drive_controller` (default) or Gazebo's DiffDrive system. It includes a lidar, camera and depth camera, prioritised velocity control with `twist_mux`, keyboard or joystick teleoperation, SLAM mapping and Nav2 navigation.
+A self-paced learning project: a differential-drive mobile robot in **ROS 2 Jazzy** and **Gazebo Sim** (formerly Ignition) that maps an unknown arena with **SLAM Toolbox** and then drives itself to goals and through waypoints with **Nav2**.
+
+The base robot comes from the [Articulated Robotics](https://articulatedrobotics.xyz/) `articubot_one` series (see [Credits](#credits)). On top of it I added switchable control modes, a one-command SLAM setup, a custom obstacle arena, arrow-key teleoperation, a Jazzy-compatible Nav2 configuration, and fixes for issues I found along the way.
+
+![SLAM map of the obstacle arena](docs/arena_map.png)
 
 ---
 
-## What I changed (Gazebo Classic → Gazebo Sim)
+## Features
 
-| Area | Original (Gazebo Classic) | This repo (Gazebo Sim) |
-|---|---|---|
-| Simulator launch | `gazebo_ros` `gazebo.launch.py` | `ros_gz_sim` `gz_sim.launch.py`, with a `world` launch argument |
-| Robot spawning | `gazebo_ros` `spawn_entity.py` | `ros_gz_sim` `create` |
-| Drive (default mode) | `gazebo_ros2_control/GazeboSystem` | `gz_ros2_control/GazeboSimSystem` with `diff_drive_controller` and `joint_state_broadcaster` |
-| Drive (alternative mode) | `libgazebo_ros_diff_drive.so` | `gz-sim-diff-drive-system`, plus `gz-sim-joint-state-publisher-system` for wheel joint states |
-| Control mode selection | Fixed in the launch file | `use_ros2_control` launch argument; controller spawners start only in ros2_control mode |
-| Lidar | `ray` sensor + `libgazebo_ros_ray_sensor.so` | `gpu_lidar` sensor publishing on a Gazebo topic |
-| Camera / depth camera | `libgazebo_ros_camera.so` | Native Gazebo Sim camera and depth sensors with `gz_frame_id` |
-| ROS ↔ Gazebo topics | Handled by the plugins | `ros_gz_bridge` configured in `config/gz_bridge.yaml` (clock, scan, odom, tf, joint_states, camera info, velocity commands) plus a camera image bridge |
-| Worlds | SDF 1.7 for Gazebo Classic | Rewritten for Gazebo Sim |
-| Velocity message types | — | `twist_mux` set to plain `Twist` (`use_stamped: false`), since Jazzy's `twist_mux` defaults to `TwistStamped`; `twist_stamper` adds the stamp for `diff_drive_controller` |
+- **Gazebo Sim simulation** with a lidar, camera and depth camera, connected to ROS 2 through `ros_gz_bridge`
+- **Two control modes**, chosen at launch:
+  - `gz_ros2_control` + `diff_drive_controller` (default): the same controllers work on a real robot
+  - Gazebo's DiffDrive system (alternative)
+- **SLAM mapping** with SLAM Toolbox, started together with the simulation and a preconfigured RViz in one command
+- **Autonomous navigation** with Nav2 (MPPI controller): single goals, waypoint following, or navigation through several poses
+- **Prioritised velocity control** with `twist_mux`: teleop overrides Nav2
+- **Arrow-key teleop node** (`arrow_teleop.py`)
+- **Custom 12 m × 10 m obstacle arena** with rooms, doorways, crates, shelves, pillars and barrels
 
 ---
 
@@ -40,7 +41,7 @@ All velocity sources go through `twist_mux`, which forwards the highest-priority
 
 | Input topic | Source | Priority |
 |---|---|---|
-| `cmd_vel_joy` | Joystick or keyboard teleop | 100 (highest) |
+| `cmd_vel_joy` | Keyboard / arrow-key teleop or joystick | 100 (highest) |
 | `cmd_vel_tracker` | Ball tracker | 20 |
 | `cmd_vel` | Nav2 | 10 |
 
@@ -53,6 +54,8 @@ teleop / ball tracker / Nav2
    Gazebo DiffDrive mode:└──► ros_gz_bridge ──► Gazebo cmd_vel ──► DiffDrive system
 ```
 
+`twist_mux` is set to plain `Twist` (`use_stamped: false`), because on Jazzy it defaults to `TwistStamped`, which clashed with the rest of the chain and stopped teleop from working.
+
 ---
 
 ## Repository Structure
@@ -61,8 +64,10 @@ teleop / ball tracker / Nav2
 src/
 └── articubot_one/
     ├── description/   # URDF/xacro: chassis, wheels, lidar, camera, depth camera, ros2_control, Gazebo plugins
-    ├── config/        # gz_bridge, controllers, twist_mux, joystick, SLAM Toolbox, Nav2, RViz configs
-    ├── launch/        # Simulation, robot state publisher, joystick, SLAM, localization, navigation, ball tracker
+    ├── config/        # gz_bridge, controllers, twist_mux, SLAM Toolbox, Nav2 (nav2_params_jazzy.yaml), RViz (slam.rviz)
+    ├── launch/        # launch_sim, slam_sim (sim + SLAM + RViz), robot state publisher, joystick
+    ├── scripts/       # arrow_teleop.py
+    ├── maps/          # arena_map.pgm / arena_map.yaml (saved SLAM map)
     └── worlds/        # empty.world, obstacles.world
 ```
 
@@ -79,49 +84,83 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-**Simulation** (Gazebo Sim, robot, bridges, joystick, twist_mux and twist_stamper):
+### 1. Simulation only
 
 ```bash
 # ros2_control mode (default)
-ros2 launch articubot_one launch_sim.launch.py
+ros2 launch articubot_one launch_sim.launch.py world:=./src/articubot_one/worlds/obstacles.world
 
 # Gazebo DiffDrive mode
 ros2 launch articubot_one launch_sim.launch.py use_ros2_control:=false
-
-# Load a different world
-ros2 launch articubot_one launch_sim.launch.py world:=./src/articubot_one/worlds/obstacles.world
 ```
 
-**Keyboard teleoperation** (publishes on the highest-priority `twist_mux` input; hold the keys down):
-
-```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=cmd_vel_joy
-```
-
-**Check the controllers** (ros2_control mode):
+Check the controllers (ros2_control mode):
 
 ```bash
 ros2 control list_controllers      # diff_cont and joint_broad should be active
-ros2 topic echo /diff_cont/cmd_vel
 ```
 
-**SLAM mapping** with SLAM Toolbox:
+### 2. SLAM mapping (one command)
+
+Starts Gazebo Sim with the obstacle arena, the robot and controllers, SLAM Toolbox, and RViz preconfigured for mapping:
 
 ```bash
-ros2 launch articubot_one online_async_launch.py use_sim_time:=true
+ros2 launch articubot_one slam_sim.launch.py
 ```
 
-**Navigation** with Nav2:
+Drive the robot through every room in a second terminal:
 
 ```bash
-ros2 launch articubot_one navigation_launch.py use_sim_time:=true
+ros2 run articubot_one arrow_teleop.py
 ```
 
-Visualise in RViz with the configs in `config/` (for example `main.rviz` or `map.rviz`).
+| Key | Action |
+|---|---|
+| ↑ / ↓ | forward / backward |
+| ← / → | turn left / right |
+| Space | stop |
+| + / − | speed up / slow down |
+| q | quit |
+
+Save the map when it is complete:
+
+```bash
+ros2 run nav2_map_server map_saver_cli -f ~/arti_ws/src/articubot_one/maps/arena_map \
+  --ros-args -p use_sim_time:=true -p save_map_timeout:=10.0
+```
+
+### 3. Autonomous navigation with Nav2
+
+Keep `slam_sim.launch.py` running and stop the teleop (it has a higher priority than Nav2). In a new terminal:
+
+```bash
+ros2 launch nav2_bringup navigation_launch.py use_sim_time:=true \
+  params_file:=./src/articubot_one/config/nav2_params_jazzy.yaml
+```
+
+When the terminal shows `Managed nodes are active`:
+
+- **Single goal:** click **2D Goal Pose** in RViz and click a free spot on the map.
+- **Waypoints:** add the **Navigation 2** panel (Panels → Add New Panel → nav2_rviz_plugins), switch to **Waypoint / Nav Through Poses Mode**, place goals with the **Nav2 Goal** tool, then click **Start Waypoint Following** or **Start Nav Through Poses**.
+
+Useful RViz displays: `/plan` (Path) shows the planned route, `/goal_pose` (Pose) keeps the goal visible, and `/waypoints` (MarkerArray) shows the waypoints.
+
+The Nav2 configuration is Jazzy's default with the MPPI controller, using `/diff_cont/odom` for odometry and a maximum speed of 0.8 m/s.
 
 ---
 
 ## Credits
 
-- Base robot description, controller, SLAM, Nav2 and ball-tracker configuration: [Articulated Robotics `articubot_one`](https://github.com/joshnewans/articubot_one) by Josh Newans (Gazebo Classic).
-- Gazebo Sim migration, `ros_gz` bridge setup, switchable control modes and velocity-type fixes: this repository.
+This is a self-paced learning project built on the [Articulated Robotics](https://articulatedrobotics.xyz/) `articubot_one` series by Josh Newans, including its Gazebo Sim migration ([`new_gazebo` branch](https://github.com/joshnewans/articubot_one/tree/new_gazebo)).
+
+- **From the tutorial:** robot description, Gazebo Sim plugins and sensors, `ros_gz` bridge configuration, controller configuration, and the base SLAM and Nav2 setup.
+- **My work:**
+  - switchable control modes (`use_ros2_control` launch argument, conditional controller spawners, and the fix that passes the argument to the robot description)
+  - depth-camera migration to Gazebo Sim
+  - the `twist_mux` Twist/TwistStamped fix
+  - one-command SLAM launch (`slam_sim.launch.py`) with a preconfigured RViz layout (`slam.rviz`)
+  - SLAM configuration fixes (mapping mode; removed a hard-coded map path from the original)
+  - Nav2 configuration for Jazzy (MPPI controller, odometry topic, speed limits)
+  - custom obstacle arena world and the saved SLAM map
+  - arrow-key teleop node (`arrow_teleop.py`)
+  - package dependency list
