@@ -151,7 +151,7 @@ The Nav2 configuration is Jazzy's default with the MPPI controller, using `/diff
 
 ## Credits
 
-This is a self-paced learning project built on the [Articulated Robotics](https://articulatedrobotics.xyz/) `articubot_one` series by Josh Newans, including its Gazebo Sim migration ([`new_gazebo` branch](https://github.com/joshnewans/articubot_one/tree/new_gazebo)).
+This is a self-paced learning project built on the [Articulated Robotics](https://articulatedrobotics.xyz/) `articubot_one` series by Josh Newans.
 
 - **From the tutorial:** robot description, Gazebo Sim plugins and sensors, `ros_gz` bridge configuration, controller configuration, and the base SLAM and Nav2 setup.
 - **My work:**
