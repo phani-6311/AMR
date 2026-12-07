@@ -5,6 +5,7 @@ A self-paced learning project: a differential-drive mobile robot in **ROS 2 Jazz
 The base robot comes from the [Articulated Robotics](https://articulatedrobotics.xyz/) `articubot_one` series (see [Credits](#credits)). On top of it I added switchable control modes, a one-command SLAM setup, a custom obstacle arena, arrow-key teleoperation, a Jazzy-compatible Nav2 configuration, and fixes for issues I found along the way.
 
 ![SLAM map of the obstacle arena](docs/arena_map.png)
+![Nav2 driving autonomously while SLAM maps the arena](docs/nav2_demo.gif)
 
 ---
 
