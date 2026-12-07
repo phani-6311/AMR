@@ -6,11 +6,11 @@ The base robot comes from the [Articulated Robotics](https://articulatedrobotics
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" width="30%">
       <img src="docs/arena_map.png" alt="SLAM map of the obstacle arena" width="100%"><br>
       <sub><b>SLAM map</b> built with SLAM Toolbox</sub>
     </td>
-    <td align="center" width="50%">
+    <td align="center" width="80%">
       <img src="docs/nav2_demo.gif" alt="Nav2 driving autonomously while SLAM maps the arena" width="100%"><br>
       <sub><b>Nav2</b> driving autonomously (RViz + Gazebo Sim)</sub>
     </td>
